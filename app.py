@@ -1370,6 +1370,7 @@ st.markdown(
         border-left: 4px solid #2F4F2F;
         border-radius: 16px;
         padding: 16px 20px;
+        margin-top: 22px;
         margin-bottom: 14px;
         box-shadow: 0 4px 16px rgba(43, 24, 16, 0.04);
         animation: cacaoReveal 0.45s ease-out both;
@@ -1477,7 +1478,7 @@ st.markdown(
         border: 1px solid #DFD1BE;
         border-radius: 16px;
         padding: 14px 20px;
-        margin-top: 26px;
+        margin-top: 12px;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -1521,38 +1522,14 @@ if current_page == "Triage & KPIs":
 
     render_live_comment_ticker()
 
-    cat_strip_items = [
-        ("Logistics", "Themes & Scorecards"),
-        ("Product Quality", "Themes & Scorecards"),
-        ("Authenticity", "Themes & Scorecards"),
-        ("Fit & Sizing", "Themes & Scorecards"),
-        ("Support & Refunds", "AI Studio"),
-        ("Positive Feedback", "Scored Queue"),
-    ]
-    cat_cols = st.columns(len(cat_strip_items), gap="small")
-    for c_idx, (c_label, c_target) in enumerate(cat_strip_items):
-        with cat_cols[c_idx]:
-            if st.button(c_label, key=f"cat_jump_{c_idx}", use_container_width=True):
-                st.session_state.active_page = c_target
-                st.rerun()
+    uploaded_csv = st.file_uploader("Upload CSV", type=["csv"], label_visibility="collapsed")
+    if uploaded_csv is not None:
+        df_loaded = pd.read_csv(uploaded_csv)
+        st.session_state.uploaded_df = df_loaded
+        st.session_state.uploaded_name = uploaded_csv.name
+        st.caption(f"{uploaded_csv.name} ({len(df_loaded)} rows)")
 
     st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
-
-    st.markdown(
-        """
-        <div class="positive-banner">
-            <div style="font-size:1.05rem; font-weight:800; color:#2B1810;">
-                RetainCraft turns everyday customer feedback into faster saves and stronger loyalty.
-            </div>
-            <div class="positive-grid">
-                <div class="pos-item"><strong>Spot Churn Early:</strong> Catch urgent complaints and high-risk orders before customers walk away.</div>
-                <div class="pos-item"><strong>Act With Clarity:</strong> Pinpoint exact themes, revenue at risk, and fair goodwill amounts in seconds.</div>
-                <div class="pos-item"><strong>Win Back Trust:</strong> Pair smart triage with warm, tailored outreach that keeps customers coming back.</div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
     active_summary = st.session_state.get("scored_summary") or {}
     batch_rows_label = fmt_int(len(st.session_state.scored_table)) if st.session_state.scored_table is not None else "—"
@@ -1580,12 +1557,6 @@ if current_page == "Triage & KPIs":
             placeholder="Paste reviews (one per line)...",
             label_visibility="collapsed",
         )
-        uploaded_csv = st.file_uploader("Upload CSV", type=["csv"], label_visibility="collapsed")
-        if uploaded_csv is not None:
-            df_loaded = pd.read_csv(uploaded_csv)
-            st.session_state.uploaded_df = df_loaded
-            st.session_state.uploaded_name = uploaded_csv.name
-            st.caption(f"{uploaded_csv.name} ({len(df_loaded)} rows)")
 
         if st.session_state.scored_table is not None and not st.session_state.scored_table.empty:
             df_s = st.session_state.scored_table
@@ -1686,7 +1657,23 @@ if current_page == "Triage & KPIs":
             st.caption("—")
         st.markdown("</div>", unsafe_allow_html=True)
 
-    # Compact bottom callout pushed lower on the front page
+    # Positive statements about RetainCraft placed right above the bottom AI Studio callout
+    st.markdown(
+        """
+        <div class="positive-banner">
+            <div style="font-size:1.05rem; font-weight:800; color:#2B1810;">
+                RetainCraft turns everyday customer feedback into faster saves and stronger loyalty.
+            </div>
+            <div class="positive-grid">
+                <div class="pos-item"><strong>Spot Churn Early:</strong> Catch urgent complaints and high-risk orders before customers walk away.</div>
+                <div class="pos-item"><strong>Act With Clarity:</strong> Pinpoint exact themes, revenue at risk, and fair goodwill amounts in seconds.</div>
+                <div class="pos-item"><strong>Win Back Trust:</strong> Pair smart triage with warm, tailored outreach that keeps customers coming back.</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     b_left, b_right = st.columns([4.2, 1.3], gap="medium")
     with b_left:
         st.markdown(
@@ -1703,7 +1690,7 @@ if current_page == "Triage & KPIs":
             unsafe_allow_html=True,
         )
     with b_right:
-        st.markdown("<div style='height: 36px;'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height: 24px;'></div>", unsafe_allow_html=True)
         if st.button("Open AI Studio", type="primary", key="bottom_open_ai_studio", use_container_width=True):
             st.session_state.active_page = "AI Studio"
             st.rerun()
