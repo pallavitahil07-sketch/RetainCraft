@@ -1349,7 +1349,7 @@ st.markdown(
     }
     .hero-center-block {
         text-align: center;
-        padding: 6px 0 10px 0;
+        padding: 4px 0 10px 0;
         animation: cacaoReveal 0.45s ease-out both;
     }
     .hero-main-title {
@@ -1522,15 +1522,75 @@ if current_page == "Triage & KPIs":
 
     render_live_comment_ticker()
 
-    uploaded_csv = st.file_uploader("Upload CSV", type=["csv"], label_visibility="collapsed")
-    if uploaded_csv is not None:
-        df_loaded = pd.read_csv(uploaded_csv)
-        st.session_state.uploaded_df = df_loaded
-        st.session_state.uploaded_name = uploaded_csv.name
-        st.caption(f"{uploaded_csv.name} ({len(df_loaded)} rows)")
-
     st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
 
+    # 1. Input & Batch Snapshot on the left, Analyze Reviews trigger on the right
+    in_left, in_right = st.columns([1.15, 1.0], gap="large")
+
+    with in_left:
+        st.markdown("### Input & Batch Snapshot")
+        pasted_text = st.text_area(
+            "Reviews",
+            height=145,
+            placeholder="Paste reviews (one per line)...",
+            label_visibility="collapsed",
+        )
+        uploaded_csv = st.file_uploader("Upload CSV", type=["csv"], label_visibility="collapsed")
+        if uploaded_csv is not None:
+            df_loaded = pd.read_csv(uploaded_csv)
+            st.session_state.uploaded_df = df_loaded
+            st.session_state.uploaded_name = uploaded_csv.name
+            st.caption(f"{uploaded_csv.name} ({len(df_loaded)} rows)")
+
+        if st.session_state.scored_table is not None and not st.session_state.scored_table.empty:
+            df_s = st.session_state.scored_table
+            top_cat = str(df_s["category"].value_counts().index[0]) if "category" in df_s.columns else "—"
+            top_city = str(df_s["city"].value_counts().index[0]) if "city" in df_s.columns else "—"
+            st.markdown('<div class="info-box">', unsafe_allow_html=True)
+            st.markdown(
+                f"**Rows:** {fmt_int(len(df_s))}  |  **Top Category:** {top_cat}  |  **Top Region:** {top_city}\n\n"
+                f"**Goodwill Pool:** {fmt_inr((st.session_state.scored_summary or {}).get('total_goodwill_inr', '—'))}"
+            )
+            st.markdown("</div>", unsafe_allow_html=True)
+
+    with in_right:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        analyze_clicked = st.button("Analyze Reviews", type="primary", use_container_width=True)
+        st.markdown('<div class="info-box">Paste customer reviews or attach a CSV file on the left, then click <strong>Analyze Reviews</strong> to update the Retention Health Pulse, Retention Command Hub, and KPI cards below.</div>', unsafe_allow_html=True)
+
+    if analyze_clicked:
+        st.session_state.robot_state = "Analyzing..."
+        if st.session_state.get("uploaded_df") is not None and not st.session_state.uploaded_df.empty:
+            scored_df, summary = score_reviews_dataframe(st.session_state.uploaded_df)
+            scored_df = tag_root_causes_and_chart(scored_df, use_gemini=True)
+            batch_label = st.session_state.get("uploaded_name") or "Uploaded CSV"
+        else:
+            lines = [line.strip() for line in pasted_text.splitlines() if line.strip()]
+            if lines:
+                df_input = pd.DataFrame({"review_text": lines})
+                scored_df, summary = score_reviews_dataframe(df_input)
+                scored_df = tag_root_causes_and_chart(scored_df, use_gemini=True)
+                batch_label = "Pasted Reviews"
+            else:
+                scored_df, summary, batch_label = None, None, None
+                st.session_state.robot_state = "Idle"
+                st.warning("Paste reviews or upload a CSV file first.")
+
+        if scored_df is not None and summary is not None:
+            st.session_state.scored_table = scored_df
+            st.session_state.scored_summary = summary
+            st.session_state.genai_insights = generate_genai_insights(scored_df, summary, batch_label)
+            st.session_state.playbook_text = generate_retention_playbook(scored_df, summary)
+            st.session_state.reply_draft = None
+            st.session_state.goodwill_email_draft = None
+            st.session_state.copilot_answer = None
+            st.session_state.copilot_table = None
+            st.session_state.robot_state = "Complete"
+            st.session_state.basket_boost = True
+
+    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+
+    # 2. Retention Health Pulse + Retention Command Hub + Robot/Basket below Analyze Reviews
     active_summary = st.session_state.get("scored_summary") or {}
     batch_rows_label = fmt_int(len(st.session_state.scored_table)) if st.session_state.scored_table is not None else "—"
     batch_gw_label = fmt_inr(active_summary.get("total_goodwill_inr", "—"))
@@ -1547,115 +1607,61 @@ if current_page == "Triage & KPIs":
     )
     st.session_state.basket_boost = False
 
-    left_box, right_box = st.columns([1.0, 1.25], gap="large")
+    # 3. Results & KPIs below Retention Health Pulse & Command Hub
+    st.markdown("### Results & KPIs")
+    summary = st.session_state.get("scored_summary") or {}
+    high_val = summary.get("high_urgency", "—")
+    at_risk_val = summary.get("at_risk", "—")
+    low_risk_val = summary.get("low_risk", "—")
+    at_risk_rev_val = summary.get("at_risk_revenue_inr", "—")
+    avg_churn_val = summary.get("avg_churn_pct", "—")
+    total_goodwill_val = summary.get("total_goodwill_inr", "—")
 
-    with left_box:
-        st.markdown("### Input & Batch Snapshot")
-        pasted_text = st.text_area(
-            "Reviews",
-            height=155,
-            placeholder="Paste reviews (one per line)...",
-            label_visibility="collapsed",
+    r1, r2, r3 = st.columns(3)
+    with r1:
+        st.markdown(
+            f'<div class="metric-high"><div class="metric-label">High Urgency</div><div class="metric-num">{fmt_int(high_val)}</div></div>',
+            unsafe_allow_html=True,
+        )
+    with r2:
+        st.markdown(
+            f'<div class="metric-risk"><div class="metric-label">At Risk</div><div class="metric-num">{fmt_int(at_risk_val)}</div></div>',
+            unsafe_allow_html=True,
+        )
+    with r3:
+        st.markdown(
+            f'<div class="metric-low"><div class="metric-label">Low Risk</div><div class="metric-num">{fmt_int(low_risk_val)}</div></div>',
+            unsafe_allow_html=True,
         )
 
-        if st.session_state.scored_table is not None and not st.session_state.scored_table.empty:
-            df_s = st.session_state.scored_table
-            top_cat = str(df_s["category"].value_counts().index[0]) if "category" in df_s.columns else "—"
-            top_city = str(df_s["city"].value_counts().index[0]) if "city" in df_s.columns else "—"
-            st.markdown('<div class="info-box">', unsafe_allow_html=True)
-            st.markdown(
-                f"**Rows:** {fmt_int(len(df_s))}  |  **Top Category:** {top_cat}  |  **Top Region:** {top_city}\n\n"
-                f"**Goodwill Pool:** {fmt_inr((st.session_state.scored_summary or {}).get('total_goodwill_inr', '—'))}"
-            )
-            st.markdown("</div>", unsafe_allow_html=True)
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        st.markdown(
+            f'<div class="metric-neutral"><div class="metric-label">At-Risk Revenue</div><div class="metric-num">{fmt_inr(at_risk_rev_val)}</div></div>',
+            unsafe_allow_html=True,
+        )
+    with m2:
+        st.markdown(
+            f'<div class="metric-neutral"><div class="metric-label">Avg Churn Risk</div><div class="metric-num">{fmt_pct(avg_churn_val)}</div></div>',
+            unsafe_allow_html=True,
+        )
+    with m3:
+        st.markdown(
+            f'<div class="metric-neutral"><div class="metric-label">Goodwill KPI Pool</div><div class="metric-num">{fmt_inr(total_goodwill_val)}</div></div>',
+            unsafe_allow_html=True,
+        )
 
-    with right_box:
-        analyze_clicked = st.button("Analyze Reviews", type="primary", use_container_width=True)
-        st.markdown("### Results & KPIs")
-
-        if analyze_clicked:
-            st.session_state.robot_state = "Analyzing..."
-            if st.session_state.get("uploaded_df") is not None and not st.session_state.uploaded_df.empty:
-                scored_df, summary = score_reviews_dataframe(st.session_state.uploaded_df)
-                scored_df = tag_root_causes_and_chart(scored_df, use_gemini=True)
-                batch_label = st.session_state.get("uploaded_name") or "Uploaded CSV"
-            else:
-                lines = [line.strip() for line in pasted_text.splitlines() if line.strip()]
-                if lines:
-                    df_input = pd.DataFrame({"review_text": lines})
-                    scored_df, summary = score_reviews_dataframe(df_input)
-                    scored_df = tag_root_causes_and_chart(scored_df, use_gemini=True)
-                    batch_label = "Pasted Reviews"
-                else:
-                    scored_df, summary, batch_label = None, None, None
-                    st.session_state.robot_state = "Idle"
-                    st.warning("Paste reviews or upload a CSV file first.")
-
-            if scored_df is not None and summary is not None:
-                st.session_state.scored_table = scored_df
-                st.session_state.scored_summary = summary
-                st.session_state.genai_insights = generate_genai_insights(scored_df, summary, batch_label)
-                st.session_state.playbook_text = generate_retention_playbook(scored_df, summary)
-                st.session_state.reply_draft = None
-                st.session_state.goodwill_email_draft = None
-                st.session_state.copilot_answer = None
-                st.session_state.copilot_table = None
-                st.session_state.robot_state = "Complete"
-                st.session_state.basket_boost = True
-
-        summary = st.session_state.get("scored_summary") or {}
-        high_val = summary.get("high_urgency", "—")
-        at_risk_val = summary.get("at_risk", "—")
-        low_risk_val = summary.get("low_risk", "—")
-        at_risk_rev_val = summary.get("at_risk_revenue_inr", "—")
-        avg_churn_val = summary.get("avg_churn_pct", "—")
-        total_goodwill_val = summary.get("total_goodwill_inr", "—")
-
-        r1, r2, r3 = st.columns(3)
-        with r1:
-            st.markdown(
-                f'<div class="metric-high"><div class="metric-label">High Urgency</div><div class="metric-num">{fmt_int(high_val)}</div></div>',
-                unsafe_allow_html=True,
-            )
-        with r2:
-            st.markdown(
-                f'<div class="metric-risk"><div class="metric-label">At Risk</div><div class="metric-num">{fmt_int(at_risk_val)}</div></div>',
-                unsafe_allow_html=True,
-            )
-        with r3:
-            st.markdown(
-                f'<div class="metric-low"><div class="metric-label">Low Risk</div><div class="metric-num">{fmt_int(low_risk_val)}</div></div>',
-                unsafe_allow_html=True,
-            )
-
-        m1, m2, m3 = st.columns(3)
-        with m1:
-            st.markdown(
-                f'<div class="metric-neutral"><div class="metric-label">At-Risk Revenue</div><div class="metric-num">{fmt_inr(at_risk_rev_val)}</div></div>',
-                unsafe_allow_html=True,
-            )
-        with m2:
-            st.markdown(
-                f'<div class="metric-neutral"><div class="metric-label">Avg Churn Risk</div><div class="metric-num">{fmt_pct(avg_churn_val)}</div></div>',
-                unsafe_allow_html=True,
-            )
-        with m3:
-            st.markdown(
-                f'<div class="metric-neutral"><div class="metric-label">Goodwill KPI Pool</div><div class="metric-num">{fmt_inr(total_goodwill_val)}</div></div>',
-                unsafe_allow_html=True,
-            )
-
-        st.markdown('<div class="info-box">', unsafe_allow_html=True)
-        if st.session_state.get("genai_insights"):
-            st.markdown(st.session_state.genai_insights)
-        elif st.session_state.get("scored_summary"):
-            st.write(
-                f"- High Urgency: {fmt_int(high_val)} | At Risk: {fmt_int(at_risk_val)} | "
-                f"At-Risk Revenue: {fmt_inr(at_risk_rev_val)} | Goodwill KPI Pool: {fmt_inr(total_goodwill_val)}"
-            )
-        else:
-            st.caption("—")
-        st.markdown("</div>", unsafe_allow_html=True)
+    st.markdown('<div class="info-box">', unsafe_allow_html=True)
+    if st.session_state.get("genai_insights"):
+        st.markdown(st.session_state.genai_insights)
+    elif st.session_state.get("scored_summary"):
+        st.write(
+            f"- High Urgency: {fmt_int(high_val)} | At Risk: {fmt_int(at_risk_val)} | "
+            f"At-Risk Revenue: {fmt_inr(at_risk_rev_val)} | Goodwill KPI Pool: {fmt_inr(total_goodwill_val)}"
+        )
+    else:
+        st.caption("—")
+    st.markdown("</div>", unsafe_allow_html=True)
 
     # Positive statements about RetainCraft placed right above the bottom AI Studio callout
     st.markdown(
