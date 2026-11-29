@@ -1127,7 +1127,7 @@ for k, v in {
     "defect_report": None,
     "uploaded_df": None,
     "uploaded_name": None,
-    "active_page": "Data Analysis",
+    "active_page": "Triage & KPIs",
     "robot_state": "Idle",
     "basket_boost": False,
 }.items():
@@ -1325,15 +1325,13 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Top Header Bar: RetainCraft on left + ? Help on right
 h_left, h_right = st.columns([4, 1])
 with h_left:
     st.markdown('<div class="top-brand-left">RetainCraft</div>', unsafe_allow_html=True)
 with h_right:
     st.markdown('<div class="top-help-right">? Help</div>', unsafe_allow_html=True)
 
-# Pill Navigation Row matching reference image
-nav_pages = ["Data Analysis", "AI Studio", "Integrations", "Settings", "Support Center"]
+nav_pages = ["Triage & KPIs", "Themes & Scorecards", "AI Studio", "Scored Queue"]
 nav_cols = st.columns(len(nav_pages), gap="medium")
 for idx, page_name in enumerate(nav_pages):
     with nav_cols[idx]:
@@ -1347,8 +1345,7 @@ st.markdown("---")
 
 current_page = st.session_state.active_page
 
-if current_page == "Data Analysis":
-    # Positive statements about RetainCraft on the first page
+if current_page == "Triage & KPIs":
     st.markdown(
         """
         <div class="positive-banner">
@@ -1497,7 +1494,12 @@ if current_page == "Data Analysis":
             st.caption("—")
         st.markdown("</div>", unsafe_allow_html=True)
 
-    if st.session_state.scored_table is not None and not st.session_state.scored_table.empty:
+elif current_page == "Themes & Scorecards":
+    if st.session_state.scored_table is None or st.session_state.scored_table.empty:
+        st.info("Analyze reviews on **Triage & KPIs** first to view root-cause themes and category scorecards.")
+        if st.button("Go to Triage & KPIs", type="primary"):
+            st.session_state.active_page = "Triage & KPIs"
+    else:
         df_scored = st.session_state.scored_table
 
         row_a_left, row_a_right = st.columns([1.1, 1.0], gap="large")
@@ -1535,21 +1537,12 @@ if current_page == "Data Analysis":
                             unsafe_allow_html=True,
                         )
 
-        st.markdown("### Scored Table & Export")
-        st.dataframe(df_scored.head(25), width="stretch")
-        st.download_button(
-            label="Download Full Scored CSV",
-            data=df_scored.to_csv(index=False).encode("utf-8"),
-            file_name="retaincraft_scored_output.csv",
-            mime="text/csv",
-        )
-
 elif current_page == "AI Studio":
     st.markdown("### AI Studio — Personalized Goodwill, Emails, Copilot & Defect Vision")
     if st.session_state.scored_table is None or st.session_state.scored_table.empty:
-        st.info("Analyze reviews on the **Data Analysis** page first so AI Studio can work on your scored tickets.")
-        if st.button("Go to Data Analysis", type="primary"):
-            st.session_state.active_page = "Data Analysis"
+        st.info("Analyze reviews on the **Triage & KPIs** page first so AI Studio can work on your scored tickets.")
+        if st.button("Go to Triage & KPIs", type="primary"):
+            st.session_state.active_page = "Triage & KPIs"
     else:
         df_scored = st.session_state.scored_table
         ticket_options = [
@@ -1634,26 +1627,18 @@ elif current_page == "AI Studio":
             else:
                 st.markdown('<div class="info-box">Upload a defect or packaging image on the left and click **Inspect Photo**.</div>', unsafe_allow_html=True)
 
-elif current_page == "Integrations":
-    st.markdown("### Integrations")
-    st.markdown(
-        '<div class="info-box">Connect CSV exports, helpdesk queues, and order tables directly into **RetainCraft** on the **Data Analysis** page.</div>',
-        unsafe_allow_html=True,
-    )
-
-elif current_page == "Settings":
-    st.markdown("### Settings")
-    key_present = bool(_get_raw_gemini_key())
-    st.markdown(
-        f'<div class="info-box"><strong>Gemini API Status:</strong> {"Configured" if key_present else "Not configured"}<br>'
-        f'<strong>Fallback Models:</strong> {", ".join(GEMINI_MODELS)}</div>',
-        unsafe_allow_html=True,
-    )
-
-elif current_page == "Support Center":
-    st.markdown("### Support Center")
-    st.markdown(
-        '<div class="info-box">1. Open **Data Analysis** to paste reviews or upload a CSV and click **Analyze Reviews**.<br>'
-        '2. Switch to **AI Studio** for personalized goodwill, emails, reply drafts, Ask Your Data, and defect photo inspection.</div>',
-        unsafe_allow_html=True,
-    )
+elif current_page == "Scored Queue":
+    st.markdown("### Scored Table & Export")
+    if st.session_state.scored_table is None or st.session_state.scored_table.empty:
+        st.info("Analyze reviews on **Triage & KPIs** first to view and download your scored queue.")
+        if st.button("Go to Triage & KPIs", type="primary"):
+            st.session_state.active_page = "Triage & KPIs"
+    else:
+        df_scored = st.session_state.scored_table
+        st.dataframe(df_scored, width="stretch")
+        st.download_button(
+            label="Download Full Scored CSV",
+            data=df_scored.to_csv(index=False).encode("utf-8"),
+            file_name="retaincraft_scored_output.csv",
+            mime="text/csv",
+        )
