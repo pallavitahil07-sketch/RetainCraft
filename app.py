@@ -772,9 +772,109 @@ Context Note: {context_note or "Customer defect photo inspection"}
     )
 
 
+def render_live_comment_ticker():
+    html_code = """
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+          background: transparent;
+          font-family: system-ui, -apple-system, sans-serif;
+          overflow: hidden;
+        }
+        .ticker-bar {
+          background: #DCE8D8;
+          border: 1px solid #C2D5BD;
+          border-radius: 14px;
+          padding: 10px 18px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          color: #233823;
+        }
+        .comment-stage {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex: 1;
+          min-width: 0;
+        }
+        .stars {
+          color: #2F6B36;
+          font-size: 0.95rem;
+          letter-spacing: 1px;
+          white-space: nowrap;
+        }
+        .comment-text {
+          font-size: 0.92rem;
+          font-weight: 700;
+          color: #1F2E1F;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          transition: opacity 0.35s ease, transform 0.35s ease;
+        }
+        .comment-tag {
+          font-size: 0.75rem;
+          font-weight: 700;
+          background: #FFFDF9;
+          color: #2B1810;
+          border: 1px solid #C7B7A3;
+          border-radius: 999px;
+          padding: 3px 10px;
+          white-space: nowrap;
+        }
+        .fade-out {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      </style>
+    </head>
+    <body>
+      <div class="ticker-bar">
+        <div class="comment-stage">
+          <span id="starsEl" class="stars">★★★★★</span>
+          <span id="commentEl" class="comment-text">Had a great experience — fast delivery and crisp finish.</span>
+        </div>
+        <span id="tagEl" class="comment-tag">Low Risk</span>
+      </div>
+      <script>
+        const items = [
+          { stars: "★★★★★", text: "Had a great experience — fast delivery and crisp finish.", tag: "Low Risk" },
+          { stars: "★★★☆☆", text: "Could be improved — sizing runs slightly tight on first try.", tag: "At Risk" },
+          { stars: "★★☆☆☆", text: "Delivery arrived late — tracking stayed stuck for days.", tag: "High Urgency" },
+          { stars: "★★★★★", text: "Super helpful support — resolved my question in minutes.", tag: "Low Risk" },
+          { stars: "★★★☆☆", text: "Could be improved — outer box had a small dent on arrival.", tag: "At Risk" },
+          { stars: "★★★★☆", text: "Loved the packaging and smooth doorstep exchange.", tag: "Low Risk" }
+        ];
+        let idx = 0;
+        const starsEl = document.getElementById("starsEl");
+        const commentEl = document.getElementById("commentEl");
+        const tagEl = document.getElementById("tagEl");
+
+        setInterval(() => {
+          commentEl.classList.add("fade-out");
+          setTimeout(() => {
+            idx = (idx + 1) % items.length;
+            starsEl.textContent = items[idx].stars;
+            commentEl.textContent = items[idx].text;
+            tagEl.textContent = items[idx].tag;
+            commentEl.classList.remove("fade-out");
+          }, 220);
+        }, 2400);
+      </script>
+    </body>
+    </html>
+    """
+    components.html(html_code, height=58, scrolling=False)
+
+
 def render_pulse_and_robot_hero(
     pulse: dict,
-    batch_name: str = "Ready",
+    batch_name: str = "—",
     rows_label: str = "—",
     goodwill_label: str = "—",
     robot_state: str = "Idle",
@@ -1247,6 +1347,23 @@ st.markdown(
         color: #4A3224;
         padding-top: 8px;
     }
+    .hero-center-block {
+        text-align: center;
+        padding: 6px 0 10px 0;
+        animation: cacaoReveal 0.45s ease-out both;
+    }
+    .hero-main-title {
+        font-size: 2.1rem;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #2B1810;
+        margin-bottom: 6px;
+    }
+    .hero-sub-copy {
+        font-size: 0.95rem;
+        color: #564134;
+        margin-bottom: 10px;
+    }
     .positive-banner {
         background: #FFFDF9;
         border: 1px solid #E4D7C5;
@@ -1355,6 +1472,17 @@ st.markdown(
         color: #2B1810;
         animation: cacaoReveal 0.45s ease-out both;
     }
+    .compact-bottom-callout {
+        background: #F4ECE0;
+        border: 1px solid #DFD1BE;
+        border-radius: 16px;
+        padding: 14px 20px;
+        margin-top: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -1381,6 +1509,35 @@ st.markdown("---")
 current_page = st.session_state.active_page
 
 if current_page == "Triage & KPIs":
+    st.markdown(
+        """
+        <div class="hero-center-block">
+            <div class="hero-main-title">Turn every review into lasting customer loyalty</div>
+            <div class="hero-sub-copy">Spot churn risk early, measure retention health, and craft personalized goodwill in seconds.</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    render_live_comment_ticker()
+
+    cat_strip_items = [
+        ("Logistics", "Themes & Scorecards"),
+        ("Product Quality", "Themes & Scorecards"),
+        ("Authenticity", "Themes & Scorecards"),
+        ("Fit & Sizing", "Themes & Scorecards"),
+        ("Support & Refunds", "AI Studio"),
+        ("Positive Feedback", "Scored Queue"),
+    ]
+    cat_cols = st.columns(len(cat_strip_items), gap="small")
+    for c_idx, (c_label, c_target) in enumerate(cat_strip_items):
+        with cat_cols[c_idx]:
+            if st.button(c_label, key=f"cat_jump_{c_idx}", use_container_width=True):
+                st.session_state.active_page = c_target
+                st.rerun()
+
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+
     st.markdown(
         """
         <div class="positive-banner">
@@ -1528,6 +1685,28 @@ if current_page == "Triage & KPIs":
         else:
             st.caption("—")
         st.markdown("</div>", unsafe_allow_html=True)
+
+    # Compact bottom callout pushed lower on the front page
+    b_left, b_right = st.columns([4.2, 1.3], gap="medium")
+    with b_left:
+        st.markdown(
+            """
+            <div class="compact-bottom-callout">
+                <div>
+                    <div style="font-size:1.05rem; font-weight:800; color:#2B1810;">Take Your Retention to the Next Level</div>
+                    <div style="font-size:0.84rem; color:#564134; margin-top:2px;">
+                        Turn raw reviews and churn signals into faster saves, personalized goodwill, and clear AI actions.
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with b_right:
+        st.markdown("<div style='height: 36px;'></div>", unsafe_allow_html=True)
+        if st.button("Open AI Studio", type="primary", key="bottom_open_ai_studio", use_container_width=True):
+            st.session_state.active_page = "AI Studio"
+            st.rerun()
 
 elif current_page == "Themes & Scorecards":
     if st.session_state.scored_table is None or st.session_state.scored_table.empty:
