@@ -1524,7 +1524,6 @@ if current_page == "Triage & KPIs":
 
     st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
 
-    # 1. Input & Batch Snapshot on the left, Analyze Reviews trigger on the right
     in_left, in_right = st.columns([1.15, 1.0], gap="large")
 
     with in_left:
@@ -1556,7 +1555,10 @@ if current_page == "Triage & KPIs":
     with in_right:
         st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
         analyze_clicked = st.button("Analyze Reviews", type="primary", use_container_width=True)
-        st.markdown('<div class="info-box">Paste customer reviews or attach a CSV file on the left, then click <strong>Analyze Reviews</strong> to update the Retention Health Pulse, Retention Command Hub, and KPI cards below.</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="info-box">Paste customer reviews or attach a CSV file on the left, then click <strong>Analyze Reviews</strong> to pop out your Retention Health Pulse, Retention Command Hub, and KPIs below.</div>',
+            unsafe_allow_html=True,
+        )
 
     if analyze_clicked:
         st.session_state.robot_state = "Analyzing..."
@@ -1588,82 +1590,80 @@ if current_page == "Triage & KPIs":
             st.session_state.robot_state = "Complete"
             st.session_state.basket_boost = True
 
-    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+    has_scored_batch = st.session_state.scored_table is not None and not st.session_state.scored_table.empty
 
-    # 2. Retention Health Pulse + Retention Command Hub + Robot/Basket below Analyze Reviews
-    active_summary = st.session_state.get("scored_summary") or {}
-    batch_rows_label = fmt_int(len(st.session_state.scored_table)) if st.session_state.scored_table is not None else "—"
-    batch_gw_label = fmt_inr(active_summary.get("total_goodwill_inr", "—"))
-    batch_name_label = st.session_state.get("uploaded_name") or ("Pasted Reviews" if st.session_state.scored_table is not None else "—")
+    if has_scored_batch:
+        st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 
-    pulse_data = compute_retention_pulse(st.session_state.get("scored_summary"), st.session_state.get("scored_table"))
-    render_pulse_and_robot_hero(
-        pulse=pulse_data,
-        batch_name=batch_name_label,
-        rows_label=batch_rows_label,
-        goodwill_label=batch_gw_label,
-        robot_state=st.session_state.get("robot_state", "Idle"),
-        boost=bool(st.session_state.get("basket_boost", False)),
-    )
-    st.session_state.basket_boost = False
+        active_summary = st.session_state.get("scored_summary") or {}
+        batch_rows_label = fmt_int(len(st.session_state.scored_table))
+        batch_gw_label = fmt_inr(active_summary.get("total_goodwill_inr", "—"))
+        batch_name_label = st.session_state.get("uploaded_name") or "Pasted Reviews"
 
-    # 3. Results & KPIs below Retention Health Pulse & Command Hub
-    st.markdown("### Results & KPIs")
-    summary = st.session_state.get("scored_summary") or {}
-    high_val = summary.get("high_urgency", "—")
-    at_risk_val = summary.get("at_risk", "—")
-    low_risk_val = summary.get("low_risk", "—")
-    at_risk_rev_val = summary.get("at_risk_revenue_inr", "—")
-    avg_churn_val = summary.get("avg_churn_pct", "—")
-    total_goodwill_val = summary.get("total_goodwill_inr", "—")
+        pulse_data = compute_retention_pulse(st.session_state.get("scored_summary"), st.session_state.get("scored_table"))
+        render_pulse_and_robot_hero(
+            pulse=pulse_data,
+            batch_name=batch_name_label,
+            rows_label=batch_rows_label,
+            goodwill_label=batch_gw_label,
+            robot_state=st.session_state.get("robot_state", "Complete"),
+            boost=bool(st.session_state.get("basket_boost", False)),
+        )
+        st.session_state.basket_boost = False
 
-    r1, r2, r3 = st.columns(3)
-    with r1:
-        st.markdown(
-            f'<div class="metric-high"><div class="metric-label">High Urgency</div><div class="metric-num">{fmt_int(high_val)}</div></div>',
-            unsafe_allow_html=True,
-        )
-    with r2:
-        st.markdown(
-            f'<div class="metric-risk"><div class="metric-label">At Risk</div><div class="metric-num">{fmt_int(at_risk_val)}</div></div>',
-            unsafe_allow_html=True,
-        )
-    with r3:
-        st.markdown(
-            f'<div class="metric-low"><div class="metric-label">Low Risk</div><div class="metric-num">{fmt_int(low_risk_val)}</div></div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown("### Results & KPIs")
+        summary = st.session_state.get("scored_summary") or {}
+        high_val = summary.get("high_urgency", "—")
+        at_risk_val = summary.get("at_risk", "—")
+        low_risk_val = summary.get("low_risk", "—")
+        at_risk_rev_val = summary.get("at_risk_revenue_inr", "—")
+        avg_churn_val = summary.get("avg_churn_pct", "—")
+        total_goodwill_val = summary.get("total_goodwill_inr", "—")
 
-    m1, m2, m3 = st.columns(3)
-    with m1:
-        st.markdown(
-            f'<div class="metric-neutral"><div class="metric-label">At-Risk Revenue</div><div class="metric-num">{fmt_inr(at_risk_rev_val)}</div></div>',
-            unsafe_allow_html=True,
-        )
-    with m2:
-        st.markdown(
-            f'<div class="metric-neutral"><div class="metric-label">Avg Churn Risk</div><div class="metric-num">{fmt_pct(avg_churn_val)}</div></div>',
-            unsafe_allow_html=True,
-        )
-    with m3:
-        st.markdown(
-            f'<div class="metric-neutral"><div class="metric-label">Goodwill KPI Pool</div><div class="metric-num">{fmt_inr(total_goodwill_val)}</div></div>',
-            unsafe_allow_html=True,
-        )
+        r1, r2, r3 = st.columns(3)
+        with r1:
+            st.markdown(
+                f'<div class="metric-high"><div class="metric-label">High Urgency</div><div class="metric-num">{fmt_int(high_val)}</div></div>',
+                unsafe_allow_html=True,
+            )
+        with r2:
+            st.markdown(
+                f'<div class="metric-risk"><div class="metric-label">At Risk</div><div class="metric-num">{fmt_int(at_risk_val)}</div></div>',
+                unsafe_allow_html=True,
+            )
+        with r3:
+            st.markdown(
+                f'<div class="metric-low"><div class="metric-label">Low Risk</div><div class="metric-num">{fmt_int(low_risk_val)}</div></div>',
+                unsafe_allow_html=True,
+            )
 
-    st.markdown('<div class="info-box">', unsafe_allow_html=True)
-    if st.session_state.get("genai_insights"):
-        st.markdown(st.session_state.genai_insights)
-    elif st.session_state.get("scored_summary"):
-        st.write(
-            f"- High Urgency: {fmt_int(high_val)} | At Risk: {fmt_int(at_risk_val)} | "
-            f"At-Risk Revenue: {fmt_inr(at_risk_rev_val)} | Goodwill KPI Pool: {fmt_inr(total_goodwill_val)}"
-        )
-    else:
-        st.caption("—")
-    st.markdown("</div>", unsafe_allow_html=True)
+        m1, m2, m3 = st.columns(3)
+        with m1:
+            st.markdown(
+                f'<div class="metric-neutral"><div class="metric-label">At-Risk Revenue</div><div class="metric-num">{fmt_inr(at_risk_rev_val)}</div></div>',
+                unsafe_allow_html=True,
+            )
+        with m2:
+            st.markdown(
+                f'<div class="metric-neutral"><div class="metric-label">Avg Churn Risk</div><div class="metric-num">{fmt_pct(avg_churn_val)}</div></div>',
+                unsafe_allow_html=True,
+            )
+        with m3:
+            st.markdown(
+                f'<div class="metric-neutral"><div class="metric-label">Goodwill KPI Pool</div><div class="metric-num">{fmt_inr(total_goodwill_val)}</div></div>',
+                unsafe_allow_html=True,
+            )
 
-    # Positive statements about RetainCraft placed right above the bottom AI Studio callout
+        st.markdown('<div class="info-box">', unsafe_allow_html=True)
+        if st.session_state.get("genai_insights"):
+            st.markdown(st.session_state.genai_insights)
+        else:
+            st.write(
+                f"- High Urgency: {fmt_int(high_val)} | At Risk: {fmt_int(at_risk_val)} | "
+                f"At-Risk Revenue: {fmt_inr(at_risk_rev_val)} | Goodwill KPI Pool: {fmt_inr(total_goodwill_val)}"
+            )
+        st.markdown("</div>", unsafe_allow_html=True)
+
     st.markdown(
         """
         <div class="positive-banner">
