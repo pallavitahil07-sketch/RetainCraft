@@ -50,12 +50,12 @@ def fmt_pct(val):
 def compute_retention_pulse(summary: dict | None, scored_df: pd.DataFrame | None) -> dict:
     if not summary or scored_df is None or scored_df.empty:
         return {
-            "score": 78,
-            "color": "#15803D",
-            "bg": "#EEF6EE",
-            "mood": "happy",
-            "band": "Healthy (>75)",
-            "breakdown": "Pulse 78/100 — Upload a CSV or paste reviews and click Analyze Reviews for live scoring.",
+            "score": None,
+            "color": "#B8A996",
+            "bg": "#F6EFE6",
+            "mood": "steady",
+            "band": "Awaiting Data",
+            "breakdown": "Upload a CSV or paste reviews and click Analyze Reviews to calculate Retention Health Pulse.",
         }
 
     avg_churn = float(summary.get("avg_churn_pct", 30.0))
@@ -336,7 +336,7 @@ def call_gemini_with_fallback(contents, config=None) -> str | None:
                 err_str = str(e)
                 is_transient = ("503" in err_str) or ("UNAVAILABLE" in err_str) or ("429" in err_str)
                 if is_transient and attempt == 0:
-                    time.sleep(0.8)
+                    time.sleep(0.25)
                     continue
                 break
     return None
@@ -357,6 +357,40 @@ def _fallback_theme(text: str) -> str:
     return "Positive / General Feedback"
 
 
+@st.cache_data(show_spinner=False)
+def _cached_gemini_themes(sample_json: str) -> dict[int, str]:
+    allowed_themes = [
+        "Logistics & Delivery Delay",
+        "Damaged / Defective Item",
+        "Authenticity / Fulfillment Mismatch",
+        "Product Fit & Build Quality",
+        "Support & Refund Friction",
+        "Positive / General Feedback",
+    ]
+    prompt = (
+        f"Classify each item into one of these exact themes: {allowed_themes}. "
+        f'Return ONLY a valid JSON list of objects with keys "idx" (int) and "theme" (str). '
+        f"Items: {sample_json}"
+    )
+    raw_json = call_gemini_with_fallback(
+        prompt,
+        config=types.GenerateContentConfig(response_mime_type="application/json"),
+    )
+    mapped: dict[int, str] = {}
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, list):
+                for item in parsed:
+                    idx = item.get("idx")
+                    th = item.get("theme")
+                    if isinstance(idx, int) and th in allowed_themes:
+                        mapped[idx] = th
+        except Exception:
+            pass
+    return mapped
+
+
 def tag_root_causes_and_chart(scored_df: pd.DataFrame, use_gemini: bool = True) -> pd.DataFrame:
     df_out = scored_df.copy()
     texts = df_out["review_text"].fillna("").astype(str).tolist()
@@ -364,37 +398,13 @@ def tag_root_causes_and_chart(scored_df: pd.DataFrame, use_gemini: bool = True) 
 
     if use_gemini and len(texts) > 0 and get_gemini_client() is not None:
         sample_items = [
-            {"idx": i, "text": texts[i][:180], "urgency": str(df_out.iloc[i]["urgency_class"])}
-            for i in range(min(len(texts), 30))
+            {"idx": i, "text": texts[i][:160], "urgency": str(df_out.iloc[i]["urgency_class"])}
+            for i in range(min(len(texts), 20))
         ]
-        allowed_themes = [
-            "Logistics & Delivery Delay",
-            "Damaged / Defective Item",
-            "Authenticity / Fulfillment Mismatch",
-            "Product Fit & Build Quality",
-            "Support & Refund Friction",
-            "Positive / General Feedback",
-        ]
-        prompt = (
-            f"Classify each item into one of these exact themes: {allowed_themes}. "
-            f'Return ONLY a valid JSON list of objects with keys "idx" (int) and "theme" (str). '
-            f"Items: {json.dumps(sample_items)}"
-        )
-        raw_json = call_gemini_with_fallback(
-            prompt,
-            config=types.GenerateContentConfig(response_mime_type="application/json"),
-        )
-        if raw_json:
-            try:
-                parsed = json.loads(raw_json)
-                if isinstance(parsed, list):
-                    for item in parsed:
-                        idx = item.get("idx")
-                        th = item.get("theme")
-                        if isinstance(idx, int) and 0 <= idx < len(themes) and th in allowed_themes:
-                            themes[idx] = th
-            except Exception:
-                pass
+        mapped = _cached_gemini_themes(json.dumps(sample_items))
+        for idx, th in mapped.items():
+            if 0 <= idx < len(themes):
+                themes[idx] = th
 
     df_out["root_cause_theme"] = themes
     return df_out
@@ -501,10 +511,20 @@ def _local_insights_fallback(scored_df: pd.DataFrame, summary: dict, file_label:
     )
 
 
+@st.cache_data(show_spinner=False)
+def _cached_insights(prompt: str, fallback_text: str) -> str:
+    ai_text = call_gemini_with_fallback(prompt)
+    return ai_text if ai_text else fallback_text
+
+
 def generate_genai_insights(scored_df: pd.DataFrame, summary: dict, file_label: str = "uploaded dataset") -> str:
+    fallback = _local_insights_fallback(scored_df, summary, file_label)
+    if get_gemini_client() is None:
+        return fallback
+
     numeric_cols = scored_df.select_dtypes(include=[np.number]).columns.tolist()
     numeric_stats = {}
-    for col in numeric_cols[:8]:
+    for col in numeric_cols[:6]:
         s = pd.to_numeric(scored_df[col], errors="coerce").dropna()
         if not s.empty:
             numeric_stats[col] = {
@@ -514,7 +534,7 @@ def generate_genai_insights(scored_df: pd.DataFrame, summary: dict, file_label: 
                 "sum": round(float(s.sum()), 2),
             }
 
-    sample_rows = scored_df.head(5).to_dict(orient="records")
+    sample_rows = scored_df.head(4).to_dict(orient="records")
     prompt = f"""
 Analyze this customer review & retention batch and return 4 concise bullet points:
 1. Main patterns across customer feedback and metrics.
@@ -529,12 +549,25 @@ Numeric Stats: {numeric_stats}
 Sample Rows: {sample_rows}
 """.strip()
 
+    return _cached_insights(prompt, fallback)
+
+
+@st.cache_data(show_spinner=False)
+def _cached_playbook(prompt: str, fallback_text: str) -> str:
     ai_text = call_gemini_with_fallback(prompt)
-    return ai_text if ai_text else _local_insights_fallback(scored_df, summary, file_label)
+    return ai_text if ai_text else fallback_text
 
 
 def generate_retention_playbook(scored_df: pd.DataFrame, summary: dict) -> str:
-    sample_rows = scored_df.head(6).to_dict(orient="records")
+    fallback = (
+        f"- **High Urgency ({fmt_int(summary.get('high_urgency'))}):** Fast replacement/refund + priority follow-up with capped goodwill.\n"
+        f"- **At Risk ({fmt_int(summary.get('at_risk'))}):** Proactive outreach, delivery/fit fix, and targeted loyalty offer.\n"
+        f"- **Low Risk ({fmt_int(summary.get('low_risk'))}):** Low-cost repeat-purchase or loyalty nudge."
+    )
+    if get_gemini_client() is None:
+        return fallback
+
+    sample_rows = scored_df.head(5).to_dict(orient="records")
     prompt = f"""
 Create a concise Retention Playbook & Offer Strategy for these triage results.
 Show when to use non-monetary retention actions vs. goodwill credits to protect margin.
@@ -543,15 +576,7 @@ Summary: {summary}
 Sample Rows: {sample_rows}
 """.strip()
 
-    ai_text = call_gemini_with_fallback(prompt)
-    if ai_text:
-        return ai_text
-
-    return (
-        f"- **High Urgency ({fmt_int(summary.get('high_urgency'))}):** Fast replacement/refund + priority follow-up with capped goodwill.\n"
-        f"- **At Risk ({fmt_int(summary.get('at_risk'))}):** Proactive outreach, delivery/fit fix, and targeted loyalty offer.\n"
-        f"- **Low Risk ({fmt_int(summary.get('low_risk'))}):** Low-cost repeat-purchase or loyalty nudge."
-    )
+    return _cached_playbook(prompt, fallback)
 
 
 def draft_personalized_goodwill_and_email(row_dict: dict) -> str:
@@ -652,7 +677,7 @@ def ask_data_copilot(question: str, scored_df: pd.DataFrame, summary: dict) -> t
         if "category" in scored_df.columns
         else {}
     )
-    sample_rows = scored_df.head(12).to_dict(orient="records")
+    sample_rows = scored_df.head(10).to_dict(orient="records")
 
     prompt = f"""
 Answer this question concisely and directly using the scored dataset below.
@@ -699,13 +724,13 @@ def _prepare_image_part(raw_bytes: bytes, mime_type: str | None) -> tuple[types.
         elif img.mode != "RGB":
             img = img.convert("RGB")
 
-        max_side = 1280
+        max_side = 1024
         if max(w, h) > max_side:
             scale = max_side / float(max(w, h))
             img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
 
         buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=85, optimize=True)
+        img.save(buf, format="JPEG", quality=82, optimize=True)
         clean_bytes = buf.getvalue()
         return types.Part.from_bytes(data=clean_bytes, mime_type="image/jpeg"), meta
     except Exception:
@@ -755,17 +780,23 @@ def render_pulse_and_robot_hero(
     robot_state: str = "Idle",
     boost: bool = False,
 ):
-    score = pulse["score"]
+    raw_score = pulse["score"]
+    has_score = raw_score is not None
+    score = int(raw_score) if has_score else 0
+    display_score = str(score) if has_score else "—"
     color = pulse["color"]
     mood = pulse["mood"]
     band = pulse["band"]
     breakdown = pulse["breakdown"].replace('"', "&quot;")
     radius = 52
     circumference = 2 * 3.14159265 * radius
-    dash_offset = circumference * (1.0 - (score / 100.0))
+    dash_offset = circumference * (1.0 - (score / 100.0)) if has_score else circumference
     boost_js = "true" if boost else "false"
 
-    if mood == "concerned":
+    if not has_score:
+        mouth_path = "M234 96 L250 96"
+        mood_label = "Ready"
+    elif mood == "concerned":
         mouth_path = "M234 99 Q242 92 250 99"
         mood_label = "Concerned"
     elif mood == "steady":
@@ -777,6 +808,7 @@ def render_pulse_and_robot_hero(
 
     state_badge_text = f"{robot_state} · {mood_label}"
     safe_batch = str(batch_name).replace("<", "&lt;").replace(">", "&gt;")
+    sub_label = "/ 100" if has_score else ""
 
     html_code = f"""
     <!DOCTYPE html>
@@ -1014,8 +1046,8 @@ def render_pulse_and_robot_hero(
               />
             </svg>
             <div class="pulse-center">
-              <div class="pulse-num" id="pulseVal">{score}</div>
-              <div class="pulse-sub">/ 100</div>
+              <div class="pulse-num" id="pulseVal">{display_score}</div>
+              <div class="pulse-sub">{sub_label}</div>
             </div>
           </div>
           <div class="pulse-title">Retention Health Pulse</div>
@@ -1099,15 +1131,18 @@ def render_pulse_and_robot_hero(
         if ({boost_js}) {{
           triggerBurst();
         }}
-        const target = {score};
-        const el = document.getElementById("pulseVal");
-        let cur = Math.max(0, target - 18);
-        const step = Math.max(1, Math.ceil((target - cur) / 14));
-        const timer = setInterval(() => {{
-          cur = Math.min(target, cur + step);
-          el.textContent = cur;
-          if (cur >= target) clearInterval(timer);
-        }}, 28);
+        const hasScore = {"true" if has_score else "false"};
+        if (hasScore) {{
+          const target = {score};
+          const el = document.getElementById("pulseVal");
+          let cur = Math.max(0, target - 18);
+          const step = Math.max(1, Math.ceil((target - cur) / 14));
+          const timer = setInterval(() => {{
+            cur = Math.min(target, cur + step);
+            el.textContent = cur;
+            if (cur >= target) clearInterval(timer);
+          }}, 28);
+        }}
       </script>
     </body>
     </html>
@@ -1365,7 +1400,7 @@ if current_page == "Triage & KPIs":
     active_summary = st.session_state.get("scored_summary") or {}
     batch_rows_label = fmt_int(len(st.session_state.scored_table)) if st.session_state.scored_table is not None else "—"
     batch_gw_label = fmt_inr(active_summary.get("total_goodwill_inr", "—"))
-    batch_name_label = st.session_state.get("uploaded_name") or ("Pasted Reviews" if st.session_state.scored_table is not None else "Ready")
+    batch_name_label = st.session_state.get("uploaded_name") or ("Pasted Reviews" if st.session_state.scored_table is not None else "—")
 
     pulse_data = compute_retention_pulse(st.session_state.get("scored_summary"), st.session_state.get("scored_table"))
     render_pulse_and_robot_hero(
