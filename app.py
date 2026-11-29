@@ -1127,7 +1127,7 @@ for k, v in {
     "defect_report": None,
     "uploaded_df": None,
     "uploaded_name": None,
-    "active_tab": "Home",
+    "active_page": "Data Analysis",
     "robot_state": "Idle",
     "basket_boost": False,
 }.items():
@@ -1138,15 +1138,15 @@ st.markdown(
     """
     <style>
     @keyframes cacaoReveal {
-        0% { opacity: 0; transform: translateY(12px); }
+        0% { opacity: 0; transform: translateY(10px); }
         100% { opacity: 1; transform: translateY(0px); }
     }
     @keyframes kpiPop {
-        0% { opacity: 0.4; transform: scale(0.96); }
+        0% { opacity: 0.45; transform: scale(0.97); }
         100% { opacity: 1; transform: scale(1); }
     }
     .stApp {
-        background: linear-gradient(180deg, #FBF8F4 0%, #F2EAE0 100%);
+        background: linear-gradient(180deg, #FBF8F3 0%, #F4EDE2 100%);
         color: #2B1810;
     }
     [data-testid="stHeader"] {
@@ -1156,58 +1156,86 @@ st.markdown(
     .stButton > button[kind="secondary"] {
         background: #FFFDF9 !important;
         color: #2B1810 !important;
-        border: 1px solid #D9C9B6 !important;
+        border: 1px solid #DFD2C0 !important;
         border-radius: 999px !important;
         font-weight: 600 !important;
-        transition: all 0.18s ease !important;
+        transition: all 0.16s ease !important;
     }
     button[data-testid="stBaseButton-secondary"]:hover,
     .stButton > button[kind="secondary"]:hover {
-        background: #EFE4D6 !important;
-        border-color: #5C3317 !important;
-        transform: translateY(-1px);
+        background: #F1E6D6 !important;
+        border-color: #6E3B1E !important;
     }
     button[data-testid="stBaseButton-primary"],
     .stButton > button[kind="primary"] {
-        background: #6E3B1E !important;
+        background: #2F4F2F !important;
         color: #FFFDF9 !important;
-        border: 1px solid #4E2812 !important;
+        border: 1px solid #223A22 !important;
         border-radius: 999px !important;
         font-weight: 700 !important;
-        transition: all 0.18s ease !important;
+        transition: all 0.16s ease !important;
     }
     button[data-testid="stBaseButton-primary"]:hover,
     .stButton > button[kind="primary"]:hover {
-        background: #522A14 !important;
-        transform: translateY(-1px);
+        background: #233C23 !important;
     }
     [data-testid="stTextArea"] textarea,
     [data-testid="stTextInput"] input {
         background-color: #FFFDF9 !important;
         color: #2B1810 !important;
-        border: 1px solid #D6C5B2 !important;
+        border: 1px solid #D8C9B5 !important;
         border-radius: 12px !important;
     }
     [data-testid="stFileUploaderDropzone"] {
         background-color: #FFFDF9 !important;
         color: #2B1810 !important;
-        border: 1.5px dashed #B9A288 !important;
+        border: 1.5px dashed #C2B099 !important;
         border-radius: 14px !important;
     }
     [data-testid="stFileUploaderDropzone"] button {
-        background-color: #2B1810 !important;
+        background-color: #6E3B1E !important;
         color: #FFFDF9 !important;
         border: none !important;
         border-radius: 8px !important;
     }
-    .top-center-brand {
-        text-align: center;
-        font-size: 2.3rem;
+    .top-brand-left {
+        font-size: 1.55rem;
         font-weight: 800;
-        letter-spacing: -0.03em;
+        letter-spacing: -0.02em;
         color: #2B1810;
-        margin-bottom: 10px;
-        animation: cacaoReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+        padding-top: 4px;
+    }
+    .top-help-right {
+        text-align: right;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #4A3224;
+        padding-top: 8px;
+    }
+    .positive-banner {
+        background: #FFFDF9;
+        border: 1px solid #E4D7C5;
+        border-left: 4px solid #2F4F2F;
+        border-radius: 16px;
+        padding: 16px 20px;
+        margin-bottom: 14px;
+        box-shadow: 0 4px 16px rgba(43, 24, 16, 0.04);
+        animation: cacaoReveal 0.45s ease-out both;
+    }
+    .positive-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-top: 10px;
+    }
+    .pos-item {
+        background: #F9F4EC;
+        border: 1px solid #EADFD0;
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 0.85rem;
+        color: #3A2519;
+        line-height: 1.4;
     }
     .metric-high {
         background: #FDECE8;
@@ -1234,8 +1262,8 @@ st.markdown(
         animation: kpiPop 0.5s ease-out both;
     }
     .metric-neutral {
-        background: #F6EFE6;
-        border: 1px solid #DFD0BE;
+        background: #FFFDF9;
+        border: 1px solid #E2D5C3;
         border-radius: 14px;
         padding: 16px;
         margin-bottom: 12px;
@@ -1254,8 +1282,8 @@ st.markdown(
         line-height: 1.15;
     }
     .cat-card {
-        background: #F8F2EA;
-        border: 1px solid #E3D5C3;
+        background: #FFFDF9;
+        border: 1px solid #E4D7C5;
         border-left: 4px solid #7C8B6F;
         border-radius: 14px;
         padding: 14px;
@@ -1264,7 +1292,7 @@ st.markdown(
     }
     .cat-card:hover {
         transform: translateY(-2px);
-        border-color: #8C4A27;
+        border-color: #6E3B1E;
     }
     .cat-header {
         display: flex;
@@ -1275,7 +1303,7 @@ st.markdown(
     }
     .cat-score {
         font-weight: 800;
-        color: #8C4A27;
+        color: #6E3B1E;
     }
     .cat-desc {
         font-size: 0.86rem;
@@ -1283,8 +1311,8 @@ st.markdown(
         line-height: 1.45;
     }
     .info-box {
-        background: #F8F2EA;
-        border: 1px solid #E3D5C3;
+        background: #FFFDF9;
+        border: 1px solid #E4D7C5;
         border-left: 4px solid #7C8B6F;
         border-radius: 14px;
         padding: 16px;
@@ -1297,47 +1325,46 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.markdown('<div class="top-center-brand">RetainCraft</div>', unsafe_allow_html=True)
+# Top Header Bar: RetainCraft on left + ? Help on right
+h_left, h_right = st.columns([4, 1])
+with h_left:
+    st.markdown('<div class="top-brand-left">RetainCraft</div>', unsafe_allow_html=True)
+with h_right:
+    st.markdown('<div class="top-help-right">? Help</div>', unsafe_allow_html=True)
 
-_, n1, n2, n3, n4, _ = st.columns([1.2, 1.0, 1.0, 1.3, 1.0, 1.2])
-with n1:
-    if st.button("Home", use_container_width=True):
-        st.session_state.active_tab = "Home"
-with n2:
-    if st.button("About", use_container_width=True):
-        st.session_state.active_tab = "About"
-with n3:
-    if st.button("How It Works", use_container_width=True):
-        st.session_state.active_tab = "How It Works"
-with n4:
-    if st.button("Insights", use_container_width=True):
-        st.session_state.active_tab = "Insights"
+# Pill Navigation Row matching reference image
+nav_pages = ["Data Analysis", "AI Studio", "Integrations", "Settings", "Support Center"]
+nav_cols = st.columns(len(nav_pages), gap="medium")
+for idx, page_name in enumerate(nav_pages):
+    with nav_cols[idx]:
+        is_active = st.session_state.active_page == page_name
+        btn_type = "primary" if is_active else "secondary"
+        label = f"● {page_name}" if is_active else page_name
+        if st.button(label, key=f"nav_{page_name}", type=btn_type, use_container_width=True):
+            st.session_state.active_page = page_name
 
 st.markdown("---")
 
-if st.session_state.active_tab == "About":
-    st.subheader("About")
-    st.write("Review triage, category scorecards, personalized goodwill, personalized email, and AI workflows.")
-elif st.session_state.active_tab == "How It Works":
-    st.subheader("How It Works")
-    st.write("1. Paste reviews or upload any CSV.\n2. Click Analyze Reviews.\n3. Review KPIs, scorecards, playbooks, personalized goodwill & email, reply drafter, copilot, and photo inspection.")
-elif st.session_state.active_tab == "Insights":
-    st.subheader("Insights")
-    if st.session_state.scored_table is not None and not st.session_state.scored_table.empty:
-        if st.session_state.get("genai_insights"):
-            st.markdown(st.session_state.genai_insights)
-        if "root_cause_theme" in st.session_state.scored_table.columns:
-            st.bar_chart(st.session_state.scored_table["root_cause_theme"].value_counts(), color="#7C8B6F")
-        st.dataframe(st.session_state.scored_table, width="stretch")
-        st.download_button(
-            label="Download Scored CSV",
-            data=st.session_state.scored_table.to_csv(index=False).encode("utf-8"),
-            file_name="retaincraft_scored_output.csv",
-            mime="text/csv",
-        )
-    else:
-        st.info("Upload a CSV or paste reviews on Home and click Analyze Reviews.")
-else:
+current_page = st.session_state.active_page
+
+if current_page == "Data Analysis":
+    # Positive statements about RetainCraft on the first page
+    st.markdown(
+        """
+        <div class="positive-banner">
+            <div style="font-size:1.05rem; font-weight:800; color:#2B1810;">
+                RetainCraft turns everyday customer feedback into faster saves and stronger loyalty.
+            </div>
+            <div class="positive-grid">
+                <div class="pos-item"><strong>Spot Churn Early:</strong> Catch urgent complaints and high-risk orders before customers walk away.</div>
+                <div class="pos-item"><strong>Act With Clarity:</strong> Pinpoint exact themes, revenue at risk, and fair goodwill amounts in seconds.</div>
+                <div class="pos-item"><strong>Win Back Trust:</strong> Pair smart triage with warm, tailored outreach that keeps customers coming back.</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     active_summary = st.session_state.get("scored_summary") or {}
     batch_rows_label = fmt_int(len(st.session_state.scored_table)) if st.session_state.scored_table is not None else "—"
     batch_gw_label = fmt_inr(active_summary.get("total_goodwill_inr", "—"))
@@ -1508,6 +1535,23 @@ else:
                             unsafe_allow_html=True,
                         )
 
+        st.markdown("### Scored Table & Export")
+        st.dataframe(df_scored.head(25), width="stretch")
+        st.download_button(
+            label="Download Full Scored CSV",
+            data=df_scored.to_csv(index=False).encode("utf-8"),
+            file_name="retaincraft_scored_output.csv",
+            mime="text/csv",
+        )
+
+elif current_page == "AI Studio":
+    st.markdown("### AI Studio — Personalized Goodwill, Emails, Copilot & Defect Vision")
+    if st.session_state.scored_table is None or st.session_state.scored_table.empty:
+        st.info("Analyze reviews on the **Data Analysis** page first so AI Studio can work on your scored tickets.")
+        if st.button("Go to Data Analysis", type="primary"):
+            st.session_state.active_page = "Data Analysis"
+    else:
+        df_scored = st.session_state.scored_table
         ticket_options = [
             f"{row['review_id']} | {row['urgency_class']} | {fmt_inr(row['goodwill_credit_inr'])} | {str(row['review_text'])[:38]}"
             for _, row in df_scored.head(50).iterrows()
@@ -1517,7 +1561,7 @@ else:
         with row_gw_left:
             st.markdown("### Personalized Goodwill & Email")
             selected_gw_ticket = st.selectbox("Customer Ticket", ticket_options, key="sel_gw_ticket", label_visibility="collapsed")
-            if st.button("Generate Goodwill & Personalized Email", key="btn_goodwill_email"):
+            if st.button("Generate Goodwill & Personalized Email", type="primary", key="btn_goodwill_email"):
                 sel_idx = ticket_options.index(selected_gw_ticket)
                 st.session_state.goodwill_email_draft = draft_personalized_goodwill_and_email(df_scored.iloc[sel_idx].to_dict())
             if st.session_state.get("goodwill_email_draft"):
@@ -1546,7 +1590,7 @@ else:
 
         with row_c_right:
             st.markdown("### Ask Your Data")
-            copilot_q = st.text_input("Question", placeholder="Ask about this batch...", label_visibility="collapsed")
+            copilot_q = st.text_input("Question", placeholder="Ask about this batch (e.g., top 3 positive reviews)...", label_visibility="collapsed")
             if st.button("Ask Copilot", key="btn_ask_copilot"):
                 if copilot_q.strip():
                     ans_text, ans_table = ask_data_copilot(
@@ -1563,9 +1607,9 @@ else:
             if st.session_state.get("copilot_table") is not None and not st.session_state.copilot_table.empty:
                 st.dataframe(st.session_state.copilot_table, width="stretch", hide_index=True)
 
-        row_d_left, row_d_right = st.columns(2, gap="large")
-        with row_d_left:
-            st.markdown("### Defect Photo Inspector")
+        st.markdown("### Defect Photo Inspector")
+        ph_left, ph_right = st.columns(2, gap="large")
+        with ph_left:
             defect_photo = st.file_uploader(
                 "Photo", type=["png", "jpg", "jpeg", "webp"], key="defect_photo_uploader", label_visibility="collapsed"
             )
@@ -1582,17 +1626,34 @@ else:
                     )
                 else:
                     st.warning("Upload an image first.")
+        with ph_right:
             if st.session_state.get("defect_report"):
                 st.markdown('<div class="info-box">', unsafe_allow_html=True)
                 st.markdown(st.session_state.defect_report)
                 st.markdown("</div>", unsafe_allow_html=True)
+            else:
+                st.markdown('<div class="info-box">Upload a defect or packaging image on the left and click **Inspect Photo**.</div>', unsafe_allow_html=True)
 
-        with row_d_right:
-            st.markdown("### Scored Table & Export")
-            st.dataframe(df_scored.head(25), width="stretch")
-            st.download_button(
-                label="Download Full Scored CSV",
-                data=df_scored.to_csv(index=False).encode("utf-8"),
-                file_name="retaincraft_scored_output.csv",
-                mime="text/csv",
-            )
+elif current_page == "Integrations":
+    st.markdown("### Integrations")
+    st.markdown(
+        '<div class="info-box">Connect CSV exports, helpdesk queues, and order tables directly into **RetainCraft** on the **Data Analysis** page.</div>',
+        unsafe_allow_html=True,
+    )
+
+elif current_page == "Settings":
+    st.markdown("### Settings")
+    key_present = bool(_get_raw_gemini_key())
+    st.markdown(
+        f'<div class="info-box"><strong>Gemini API Status:</strong> {"Configured" if key_present else "Not configured"}<br>'
+        f'<strong>Fallback Models:</strong> {", ".join(GEMINI_MODELS)}</div>',
+        unsafe_allow_html=True,
+    )
+
+elif current_page == "Support Center":
+    st.markdown("### Support Center")
+    st.markdown(
+        '<div class="info-box">1. Open **Data Analysis** to paste reviews or upload a CSV and click **Analyze Reviews**.<br>'
+        '2. Switch to **AI Studio** for personalized goodwill, emails, reply drafts, Ask Your Data, and defect photo inspection.</div>',
+        unsafe_allow_html=True,
+    )
