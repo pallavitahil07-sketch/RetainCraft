@@ -55,7 +55,7 @@ def compute_retention_pulse(summary: dict | None, scored_df: pd.DataFrame | None
             "bg": "#F6EFE6",
             "mood": "steady",
             "band": "Awaiting Data",
-            "breakdown": "Upload a CSV or paste reviews and click Analyze Reviews to calculate Retention Health Pulse.",
+            "breakdown": "Paste a review or upload a CSV and click Analyze Reviews to calculate Retention Health Pulse.",
         }
 
     avg_churn = float(summary.get("avg_churn_pct", 30.0))
@@ -104,8 +104,10 @@ def load_triage_model():
     model_path = Path("retaincraft_triage_model.joblib")
     if model_path.exists():
         try:
+            print("Loading RetainCraft triage model from disk...")
             return joblib.load(model_path)
-        except Exception:
+        except Exception as err:
+            print(f"Could not load triage model: {err}")
             return None
     return None
 
@@ -284,6 +286,7 @@ def score_reviews_dataframe(df_in: pd.DataFrame):
         "avg_churn_pct": avg_churn_pct,
         "total_goodwill_inr": total_goodwill_inr,
     }
+    print(f"Scored {n_rows} reviews: {high_count} high urgency, {at_risk_count} at risk, {low_count} low risk.")
     return df_work, summary
 
 
@@ -1265,8 +1268,7 @@ for k, v in {
     "active_page": "Triage & KPIs",
     "robot_state": "Idle",
     "basket_boost": False,
-    "triage_drawer_open": False,
-    "quick_search_query": "",
+    "quick_review_input": "",
 }.items():
     if k not in st.session_state:
         st.session_state[k] = v
@@ -1316,18 +1318,19 @@ st.markdown(
     .stButton > button[kind="primary"]:hover {
         background: #233C23 !important;
     }
-    [data-testid="stTextArea"] textarea,
     [data-testid="stTextInput"] input {
         background-color: #FFFDF9 !important;
         color: #2B1810 !important;
         border: 1px solid #D8C9B5 !important;
-        border-radius: 12px !important;
+        border-radius: 999px !important;
+        padding: 10px 18px !important;
     }
     [data-testid="stFileUploaderDropzone"] {
         background-color: #FFFDF9 !important;
         color: #2B1810 !important;
-        border: 1.5px dashed #C2B099 !important;
+        border: 1px solid #D8C9B5 !important;
         border-radius: 14px !important;
+        padding: 8px 14px !important;
     }
     [data-testid="stFileUploaderDropzone"] button {
         background-color: #6E3B1E !important;
@@ -1365,15 +1368,6 @@ st.markdown(
         font-size: 0.96rem;
         color: #564134;
         margin-bottom: 10px;
-    }
-    .popout-square-card {
-        background: #FFFDF9;
-        border: 1px solid #D8C8B4;
-        border-radius: 18px;
-        padding: 18px 20px;
-        margin-top: 10px;
-        box-shadow: 0 10px 26px rgba(43, 24, 16, 0.08);
-        animation: cacaoReveal 0.3s ease-out both;
     }
     .positive-banner {
         background: #FFFDF9;
@@ -1533,61 +1527,29 @@ if current_page == "Triage & KPIs":
 
     render_live_comment_ticker()
 
-    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
 
-    # Trustpilot-style centered search/triage bar that opens the pop-out square below
-    _, bar_mid, bar_act, _ = st.columns([1.0, 3.2, 1.3, 1.0], gap="small")
-    with bar_mid:
-        search_bar_val = st.text_input(
-            "Quick Review / Batch Search",
-            value=st.session_state.quick_search_query,
-            placeholder="Paste a review line or click to open batch CSV & multi-line triage square...",
+    _, line_col, btn_col, _ = st.columns([0.8, 3.6, 1.3, 0.8], gap="small")
+    with line_col:
+        review_line_val = st.text_input(
+            "Review line or CSV",
+            value=st.session_state.quick_review_input,
+            placeholder="Paste a review line or upload CSV file...",
             label_visibility="collapsed",
-            key="trustpilot_search_input",
+            key="single_review_line",
         )
-        st.session_state.quick_search_query = search_bar_val
-    with bar_act:
-        toggle_label = "Close Input Box" if st.session_state.triage_drawer_open else "Open Input Box"
-        if st.button(toggle_label, key="btn_toggle_triage_drawer", use_container_width=True):
-            st.session_state.triage_drawer_open = not st.session_state.triage_drawer_open
-            st.rerun()
+        st.session_state.quick_review_input = review_line_val
+    with btn_col:
+        analyze_clicked = st.button("Analyze Reviews", type="primary", use_container_width=True)
 
-    show_square = bool(st.session_state.triage_drawer_open or search_bar_val.strip() or st.session_state.uploaded_df is not None)
-
-    analyze_clicked = False
-    pasted_text = ""
-
-    if show_square:
-        _, sq_col, _ = st.columns([0.8, 4.6, 0.8])
-        with sq_col:
-            st.markdown('<div class="popout-square-card">', unsafe_allow_html=True)
-            st.markdown("### Input & Batch Snapshot")
-            default_paste = search_bar_val.strip() if search_bar_val.strip() else ""
-            pasted_text = st.text_area(
-                "Reviews",
-                value=default_paste,
-                height=135,
-                placeholder="Paste reviews (one per line)...",
-                label_visibility="collapsed",
-            )
-            uploaded_csv = st.file_uploader("Upload CSV", type=["csv"], label_visibility="collapsed")
-            if uploaded_csv is not None:
-                df_loaded = pd.read_csv(uploaded_csv)
-                st.session_state.uploaded_df = df_loaded
-                st.session_state.uploaded_name = uploaded_csv.name
-                st.caption(f"{uploaded_csv.name} ({len(df_loaded)} rows)")
-
-            if st.session_state.scored_table is not None and not st.session_state.scored_table.empty:
-                df_s = st.session_state.scored_table
-                top_cat = str(df_s["category"].value_counts().index[0]) if "category" in df_s.columns else "—"
-                top_city = str(df_s["city"].value_counts().index[0]) if "city" in df_s.columns else "—"
-                st.caption(
-                    f"Last Batch: {fmt_int(len(df_s))} rows · Top Category: {top_cat} · "
-                    f"Top Region: {top_city} · Goodwill Pool: {fmt_inr((st.session_state.scored_summary or {}).get('total_goodwill_inr', '—'))}"
-                )
-
-            analyze_clicked = st.button("Analyze Reviews", type="primary", use_container_width=True)
-            st.markdown("</div>", unsafe_allow_html=True)
+    _, csv_col, _ = st.columns([0.8, 4.9, 0.8])
+    with csv_col:
+        uploaded_csv = st.file_uploader("Upload CSV file", type=["csv"], label_visibility="collapsed")
+        if uploaded_csv is not None:
+            df_loaded = pd.read_csv(uploaded_csv)
+            st.session_state.uploaded_df = df_loaded
+            st.session_state.uploaded_name = uploaded_csv.name
+            st.caption(f"Attached CSV: {uploaded_csv.name} ({len(df_loaded)} rows)")
 
     if analyze_clicked:
         st.session_state.robot_state = "Analyzing..."
@@ -1596,17 +1558,16 @@ if current_page == "Triage & KPIs":
             scored_df = tag_root_causes_and_chart(scored_df, use_gemini=True)
             batch_label = st.session_state.get("uploaded_name") or "Uploaded CSV"
         else:
-            raw_source = pasted_text if pasted_text.strip() else st.session_state.quick_search_query
-            lines = [line.strip() for line in raw_source.splitlines() if line.strip()]
-            if lines:
-                df_input = pd.DataFrame({"review_text": lines})
+            raw_line = st.session_state.quick_review_input.strip()
+            if raw_line:
+                df_input = pd.DataFrame({"review_text": [raw_line]})
                 scored_df, summary = score_reviews_dataframe(df_input)
                 scored_df = tag_root_causes_and_chart(scored_df, use_gemini=True)
-                batch_label = "Pasted Reviews"
+                batch_label = "Pasted Review"
             else:
                 scored_df, summary, batch_label = None, None, None
                 st.session_state.robot_state = "Idle"
-                st.warning("Paste reviews or upload a CSV file first.")
+                st.warning("Paste a review line or upload a CSV file first.")
 
         if scored_df is not None and summary is not None:
             st.session_state.scored_table = scored_df
@@ -1628,7 +1589,7 @@ if current_page == "Triage & KPIs":
         active_summary = st.session_state.get("scored_summary") or {}
         batch_rows_label = fmt_int(len(st.session_state.scored_table))
         batch_gw_label = fmt_inr(active_summary.get("total_goodwill_inr", "—"))
-        batch_name_label = st.session_state.get("uploaded_name") or "Pasted Reviews"
+        batch_name_label = st.session_state.get("uploaded_name") or "Pasted Review"
 
         pulse_data = compute_retention_pulse(st.session_state.get("scored_summary"), st.session_state.get("scored_table"))
         render_pulse_and_robot_hero(
