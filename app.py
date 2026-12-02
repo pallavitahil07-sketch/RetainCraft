@@ -1,6 +1,9 @@
+import os
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+
 import io
 import json
-import os
 from pathlib import Path
 import time
 from google import genai
@@ -11,6 +14,8 @@ import pandas as pd
 from PIL import Image
 import streamlit as st
 import streamlit.components.v1 as components
+import torch
+import torch.nn as nn
 
 st.set_page_config(
     page_title="RetainCraft",
@@ -21,6 +26,26 @@ st.set_page_config(
 DEFAULT_PRICE = 1499.0
 DEFAULT_DAYS = 3.0
 GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-2.5-flash"]
+MODEL_JOBLIB_PATH = Path("retaincraft_triage_model.joblib")
+DL_WEIGHTS_PATH = Path("retaincraft_dl_head.pt")
+ID_TO_URGENCY = {0: "Low Risk", 1: "At Risk", 2: "High Urgency"}
+
+
+class RetentionNeuralNet(nn.Module):
+    def __init__(self, input_dim: int, num_classes: int = 3):
+        super().__init__()
+        self.network = nn.Sequential(
+            nn.Linear(input_dim, 128),
+            nn.ReLU(),
+            nn.Dropout(0.25),
+            nn.Linear(128, 64),
+            nn.ReLU(),
+            nn.Dropout(0.15),
+            nn.Linear(64, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.network(x)
 
 
 def fmt_int(val):
@@ -84,8 +109,9 @@ def compute_retention_pulse(summary: dict | None, scored_df: pd.DataFrame | None
 
     high_share = (high_cnt / total_rows) * 100.0
     low_share = (low_cnt / total_rows) * 100.0
+    engine_tag = summary.get("engine_label", "ML + DL + GenAI")
     breakdown = (
-        f"Pulse {score}/100: Avg churn {avg_churn:.1f}% | "
+        f"Pulse {score}/100 [{engine_tag}]: Avg churn {avg_churn:.1f}% | "
         f"Low-risk share {low_share:.1f}% (+lift) | High-urgency share {high_share:.1f}% (-drag)"
     )
 
@@ -100,16 +126,36 @@ def compute_retention_pulse(summary: dict | None, scored_df: pd.DataFrame | None
 
 
 @st.cache_resource
-def load_triage_model():
-    model_path = Path("retaincraft_triage_model.joblib")
-    if model_path.exists():
+def load_ml_and_dl_models():
+    ml_pipe = None
+    dl_net = None
+    metrics = {}
+
+    if MODEL_JOBLIB_PATH.exists():
         try:
-            print("Loading RetainCraft triage model from disk...")
-            return joblib.load(model_path)
+            ml_pipe = joblib.load(MODEL_JOBLIB_PATH)
+            print("Loaded scikit-learn ML pipeline for RetainCraft.")
         except Exception as err:
-            print(f"Could not load triage model: {err}")
-            return None
-    return None
+            print(f"Failed loading ML pipeline: {err}")
+            ml_pipe = None
+
+    if DL_WEIGHTS_PATH.exists():
+        try:
+            checkpoint = torch.load(DL_WEIGHTS_PATH, map_location="cpu")
+            in_dim = int(checkpoint.get("input_dim", 0))
+            n_cls = int(checkpoint.get("num_classes", 3))
+            metrics = checkpoint.get("metrics", {}) or {}
+            if in_dim > 0:
+                net = RetentionNeuralNet(input_dim=in_dim, num_classes=n_cls)
+                net.load_state_dict(checkpoint["state_dict"])
+                net.eval()
+                dl_net = net
+                print("Loaded PyTorch Deep Learning model for RetainCraft.")
+        except Exception as err:
+            print(f"Failed loading PyTorch DL model: {err}")
+            dl_net = None
+
+    return ml_pipe, dl_net, metrics
 
 
 def _find_best_column(df: pd.DataFrame, candidates: list[str]) -> str | None:
@@ -136,6 +182,8 @@ def score_reviews_dataframe(df_in: pd.DataFrame):
             "at_risk_revenue_inr": 0.0,
             "avg_churn_pct": 0.0,
             "total_goodwill_inr": 0.0,
+            "engine_label": "ML + DL + GenAI",
+            "model_metrics": {},
         }
         return df_work, empty_summary
 
@@ -205,36 +253,52 @@ def score_reviews_dataframe(df_in: pd.DataFrame):
     df_work["category"] = category_series
     df_work["city"] = city_series
 
-    model = load_triage_model()
-    urgency_labels = []
-    churn_risk_pct = None
+    model_input = pd.DataFrame(
+        {
+            "review_text": df_work["review_text"],
+            "price_inr": df_work["price_inr"],
+            "days_since_delivery": df_work["days_since_delivery"],
+            "category": df_work["category"],
+            "city": df_work["city"],
+        }
+    )
 
-    if model is not None:
+    ml_pipe, dl_net, metrics = load_ml_and_dl_models()
+    ml_probs = None
+    dl_probs = None
+
+    if ml_pipe is not None and hasattr(ml_pipe, "predict_proba"):
         try:
-            preds = model.predict(df_work)
-            for p in preds:
-                p_str = str(p).strip().lower()
-                if "high" in p_str or p_str in {"2", "urgent", "critical"}:
-                    urgency_labels.append("High Urgency")
-                elif "risk" in p_str or "med" in p_str or p_str in {"1", "at_risk", "at risk"}:
-                    urgency_labels.append("At Risk")
-                else:
-                    urgency_labels.append("Low Risk")
-            if len(urgency_labels) != n_rows:
-                urgency_labels = []
-        except Exception:
-            urgency_labels = []
+            probs = ml_pipe.predict_proba(model_input)
+            if probs.shape == (n_rows, 3):
+                ml_probs = probs
+        except Exception as err:
+            print(f"ML predict_proba error: {err}")
+            ml_probs = None
 
-        if hasattr(model, "predict_proba"):
-            try:
-                probs = model.predict_proba(df_work)
-                if len(probs) == n_rows:
-                    max_probs = np.max(probs, axis=1)
-                    churn_risk_pct = np.clip(np.round(max_probs * 100, 1), 1.0, 99.0)
-            except Exception:
-                churn_risk_pct = None
+    if ml_pipe is not None and dl_net is not None and "prep" in ml_pipe.named_steps:
+        try:
+            x_feat = ml_pipe.named_steps["prep"].transform(model_input)
+            if hasattr(x_feat, "toarray"):
+                x_feat = x_feat.toarray()
+            if x_feat.shape[1] == dl_net.network[0].in_features:
+                with torch.no_grad():
+                    logits = dl_net(torch.tensor(x_feat, dtype=torch.float32))
+                    dl_probs = torch.softmax(logits, dim=1).numpy()
+        except Exception as err:
+            print(f"PyTorch DL inference error: {err}")
+            dl_probs = None
 
-    if not urgency_labels:
+    if ml_probs is not None and dl_probs is not None:
+        blended_probs = (0.55 * ml_probs) + (0.45 * dl_probs)
+        engine_label = "Trained ML (RandomForest) + DL (PyTorch MLP)"
+    elif ml_probs is not None:
+        blended_probs = ml_probs
+        engine_label = "Trained ML Pipeline (RandomForest)"
+    elif dl_probs is not None:
+        blended_probs = dl_probs
+        engine_label = "Trained DL Neural Net (PyTorch)"
+    else:
         urgent_words = (
             "broken", "damaged", "late", "delay", "refund", "fake", "counterfeit",
             "heat", "burnt", "worst", "missing", "leaking", "horrible", "refused", "error", "fail",
@@ -242,32 +306,41 @@ def score_reviews_dataframe(df_in: pd.DataFrame):
         risk_words = (
             "dull", "tight", "average", "flimsy", "missing", "delay", "okay", "dented", "slow", "issue",
         )
-        urgency_labels = []
+        fallback_rows = []
         for txt, d_days in zip(df_work["review_text"].str.lower(), df_work["days_since_delivery"]):
             if any(w in txt for w in urgent_words) or d_days >= 8:
-                urgency_labels.append("High Urgency")
+                fallback_rows.append([0.08, 0.22, 0.70])
             elif any(w in txt for w in risk_words) or d_days >= 4:
-                urgency_labels.append("At Risk")
+                fallback_rows.append([0.18, 0.56, 0.26])
             else:
-                urgency_labels.append("Low Risk")
+                fallback_rows.append([0.78, 0.15, 0.07])
+        blended_probs = np.array(fallback_rows, dtype="float64")
+        engine_label = "Heuristic Fallback (Run train_ml_dl_models.py to train ML + DL weights)"
 
-    if churn_risk_pct is None or len(churn_risk_pct) != n_rows:
-        base_map = {"High Urgency": 68.0, "At Risk": 36.0, "Low Risk": 9.5}
-        churn_risk_pct = np.array([base_map[lbl] for lbl in urgency_labels], dtype="float64")
+    pred_ids = np.argmax(blended_probs, axis=1)
+    urgency_labels = [ID_TO_URGENCY[int(i)] for i in pred_ids]
+
+    churn_risk_pct = np.clip(
+        np.round(((blended_probs[:, 1] * 0.45) + (blended_probs[:, 2] * 0.85)) * 100.0, 1),
+        2.0,
+        98.5,
+    )
 
     goodwill_inr = []
-    for lbl, price in zip(urgency_labels, df_work["price_inr"]):
+    for lbl, price, c_pct in zip(urgency_labels, df_work["price_inr"], churn_risk_pct):
         p_val = float(price) if pd.notna(price) else DEFAULT_PRICE
+        risk_factor = float(c_pct) / 100.0
         if lbl == "High Urgency":
-            goodwill_inr.append(round(min(max(p_val * 0.20, 150.0), 1500.0)))
+            goodwill_inr.append(round(min(max(p_val * (0.15 + 0.10 * risk_factor), 150.0), 1500.0)))
         elif lbl == "At Risk":
-            goodwill_inr.append(round(min(max(p_val * 0.10, 75.0), 750.0)))
+            goodwill_inr.append(round(min(max(p_val * (0.06 + 0.08 * risk_factor), 75.0), 750.0)))
         else:
             goodwill_inr.append(0)
 
     df_work["urgency_class"] = urgency_labels
     df_work["churn_risk_pct"] = churn_risk_pct
     df_work["goodwill_credit_inr"] = goodwill_inr
+    df_work["scoring_engine"] = engine_label
 
     high_count = int(sum(1 for x in urgency_labels if x == "High Urgency"))
     at_risk_count = int(sum(1 for x in urgency_labels if x == "At Risk"))
@@ -285,8 +358,10 @@ def score_reviews_dataframe(df_in: pd.DataFrame):
         "at_risk_revenue_inr": at_risk_revenue_inr,
         "avg_churn_pct": avg_churn_pct,
         "total_goodwill_inr": total_goodwill_inr,
+        "engine_label": engine_label,
+        "model_metrics": metrics,
     }
-    print(f"Scored {n_rows} reviews: {high_count} high urgency, {at_risk_count} at risk, {low_count} low risk.")
+    print(f"Scored {n_rows} rows using {engine_label}")
     return df_work, summary
 
 
@@ -1646,6 +1721,7 @@ if current_page == "Triage & KPIs":
             )
 
         st.markdown('<div class="info-box">', unsafe_allow_html=True)
+        st.caption(f"Scoring Engine: {summary.get('engine_label', 'ML + DL + GenAI')}")
         if st.session_state.get("genai_insights"):
             st.markdown(st.session_state.genai_insights)
         else:
